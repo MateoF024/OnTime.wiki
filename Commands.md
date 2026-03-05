@@ -132,4 +132,3 @@ Lists all timers with their current state, mode, and whether they are active.
 /timer help [page|command]
 ```
 Shows in-game help. Pass a page number or a command name for detailed info.
-```

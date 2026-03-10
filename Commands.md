@@ -1,6 +1,8 @@
 # Commands
 
-All commands require **operator permission level 4** and are prefixed with `/timer`.
+All commands require **operator permission level 4** by default. If [LuckPerms](LuckPerms-Integration) is installed, each subcommand has its own permission node (`ontime.command.<subcommand>`).
+
+All commands are prefixed with `/timer`.
 
 ---
 
@@ -64,6 +66,64 @@ Overrides the current time of a timer.
 /timer add <name> <hours> <minutes> <seconds>
 ```
 Adds time to a timer's current value.
+
+---
+
+## Command & Behavior
+
+### command
+```
+/timer command <name> [command]
+```
+Views or updates the finish command of an existing timer without recreating it. Omit `command` to view the current value.
+
+**Examples:**
+```
+/timer command speedrun
+/timer command speedrun say {name} finished in {time}!
+```
+
+### repeat
+```
+/timer repeat <name> [count]
+```
+Toggles repeat mode. Without `count`, the timer loops indefinitely. Pass a number to limit repetitions. Pass `0` to disable repeat.
+
+**Examples:**
+```
+/timer repeat event        ← infinite loop
+/timer repeat event 3      ← repeat 3 times then stop
+/timer repeat event 0      ← disable repeat
+```
+
+### sequence
+```
+/timer sequence <name> [nextName|clear]
+```
+Chains timers — when `name` finishes, `nextName` starts automatically. Omit the second argument to view the current sequence. Use `clear` to remove it.
+
+> Sequences and repeat mode are mutually exclusive per completion: if repeat is active it takes priority until exhausted, then the sequence fires.
+
+**Examples:**
+```
+/timer sequence round1 round2
+/timer sequence round1
+/timer sequence round1 clear
+```
+
+### condition
+```
+/timer condition <name> <objective> <score> [target]
+/timer condition <name> clear
+```
+Sets a scoreboard finish condition. The timer stops early when `target`'s score in `objective` reaches `score`. Use `*` as target to match any online player.
+
+**Examples:**
+```
+/timer condition event kills 10
+/timer condition event kills 10 Steve
+/timer condition event clear
+```
 
 ---
 

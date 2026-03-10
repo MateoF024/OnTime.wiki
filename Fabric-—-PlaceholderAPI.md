@@ -58,3 +58,7 @@ api.registerTimerPlaceholder("mylabel", timer -> String.valueOf(timer.getTargetS
 ```
 
 This exposes `%ontime:active_mylabel%` and `%ontime:timer_mylabel:<name>%` is **not** automatically bridged — custom placeholders registered via `registerTimerPlaceholder` are only used in **timer commands** (the built-in placeholder system). For full Placeholder API exposure of custom keys, implement your own `Placeholders.register` call alongside the OnTime entrypoint.
+
+---
+
+> **Note:** Custom placeholders registered via `registerTimerPlaceholder` are only resolved inside timer finish commands. To expose them through Placeholder API to other mods or chat formatters, you must call `Placeholders.register` manually alongside your OnTime entrypoint.

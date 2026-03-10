@@ -13,49 +13,49 @@ OnTimeAPI api = OnTimeAPI.getInstance();
 
 ### Timer Management
 ```java
-// Create a timer (returns false if name already exists or duration exceeds server limit)
-boolean created = api.createTimer(String name, int hours, int minutes, int seconds, boolean countUp);
-
-// Remove a timer by name
-boolean removed = api.removeTimer(String name);
-
-// Start a timer (returns false if not found or another timer is already active)
-boolean started = api.startTimer(String name);
-
-// Stop the active timer (resets it and clears active state)
-boolean stopped = api.stopActiveTimer();
-
-// Pause the active timer
-boolean paused = api.pauseActiveTimer();
+boolean created  = api.createTimer(String name, int hours, int minutes, int seconds, boolean countUp);
+boolean removed  = api.removeTimer(String name);
+boolean started  = api.startTimer(String name);
+boolean stopped  = api.stopActiveTimer();
+boolean paused   = api.pauseActiveTimer();
 ```
 
 ### Time Control
 ```java
-// Override the current time of a timer
 boolean ok = api.setTimerTime(String name, int hours, int minutes, int seconds);
-
-// Add time to a timer
 boolean ok = api.addTimerTime(String name, int hours, int minutes, int seconds);
+```
+
+### Command & Behavior Control
+```java
+// Update the finish command of an existing timer
+boolean ok = api.setTimerCommand(String name, String command);
+
+// Set repeat mode (count = -1 for infinite)
+boolean ok = api.setTimerRepeat(String name, boolean repeat, int count);
 ```
 
 ### Querying
 ```java
-// Get a timer by name (returns Optional<TimerInfo>)
-Optional<TimerInfo> t = api.getTimer(String name);
-
-// Get the currently active timer
+Optional<TimerInfo> t      = api.getTimer(String name);
 Optional<TimerInfo> active = api.getActiveTimer();
-
-// Get all timers as a Map<String, TimerInfo>
 Map<String, TimerInfo> all = api.getAllTimers();
-
-// Check existence
-boolean exists = api.hasTimer(String name);
+boolean exists             = api.hasTimer(String name);
+boolean active             = api.isTimerActive(String name);   // true if this timer is the active one
+boolean anyActive          = api.isAnyTimerActive();
 ```
 
-### TimerInfo
+### Scoreboard
+```java
+// Name of the objective OnTime keeps in sync with the active timer
+String objectiveName = api.getScoreboardObjectiveName(); // returns "ontime_active"
+```
 
-`TimerInfo` is a read-only record with the following accessors:
+---
+
+## TimerInfo
+
+`TimerInfo` is a read-only record:
 ```java
 String  name()              // Timer name
 long    currentTicks()      // Current tick count
@@ -64,77 +64,137 @@ boolean countUp()           // true = count-up, false = countdown
 boolean running()           // Whether the timer is actively ticking
 boolean silent()            // Whether the timer suppresses sounds globally
 String  command()           // Command assigned to this timer
+boolean repeat()            // Whether repeat mode is enabled
+int     repeatCount()       // Max repetitions (-1 = infinite)
+int     repeatsDone()       // Completed repetitions so far
 
-long    getCurrentSeconds() // currentTicks / 20
-long    getTargetSeconds()  // targetTicks / 20
+long    getCurrentSeconds()
+long    getTargetSeconds()
 String  getFormattedTime()  // "MM:SS" or "HH:MM:SS"
-float   getPercentage()     // Progress percentage (100% = full, 0% = finished)
+float   getPercentage()     // 100% = full, 0% = finished
 ```
+
+---
+
+## Event Callbacks
+
+Subscribe to timer lifecycle events. Callbacks receive a `TimerInfo` snapshot and are called on the server thread.
+```java
+api.registerOnStart(TimerInfo  -> { });   // timer becomes active
+api.registerOnFinish(TimerInfo -> { });   // timer reaches zero / condition met
+api.registerOnPause(TimerInfo  -> { });   // timer paused
+api.registerOnResume(TimerInfo -> { });   // timer resumed
+api.registerOnTick(TimerInfo   -> { });   // called once per second while running
+```
+
+**Example:**
+```java
+api.registerOnFinish(info -> {
+    System.out.println("Timer " + info.name() + " finished!");
+});
+```
+
+> `onTick` fires at the same rate as the client sync interval (once per second), not every game tick.
+
+---
+
+## External Finish Conditions
+
+Register a `Supplier<Boolean>` evaluated every tick. When it returns `true` the timer finishes immediately, executing its command normally.
+```java
+api.registerFinishCondition("speedrun", () -> someExternalCondition());
+api.unregisterFinishCondition("speedrun");
+```
+
+This is independent from the built-in scoreboard condition (`/timer condition`). Both can coexist — whichever triggers first ends the timer.
+
+---
+
+## Custom HUD Renderer
+
+Replace the built-in timer overlay with your own renderer. Must be registered client-side.
+
+Implement `ITimerRenderer`:
+```java
+public class MyRenderer implements ITimerRenderer {
+    @Override
+    public void render(GuiGraphics graphics, float partialTick,
+                       String formattedTime, float percentage,
+                       int x, int y, float scale) {
+        // your rendering logic
+    }
+}
+```
+
+Register it:
+```java
+TimerRendererRegistry.register(new MyRenderer());
+TimerRendererRegistry.unregister(); // restore default
+```
+
+> `ITimerRenderer` and `TimerRendererRegistry` are client-side classes. Do not reference them from server or common code.
 
 ---
 
 ## Placeholder System
 
-You can register custom placeholders that are resolved when a timer's command executes:
+Register custom placeholders resolved when a timer's finish command executes:
 ```java
 api.registerTimerPlaceholder("mykey", timer -> timer.getName().toUpperCase());
 ```
 
-This registers `{mykey}` as a valid placeholder in any timer command. The resolver receives the `Timer` object at completion time.
+This registers `{mykey}` as a valid placeholder in any timer command.
 
 ### Built-in placeholders
 
 | Placeholder | Value |
 |---|---|
 | `{name}` | Timer name |
-| `{time}` | Formatted time string (`MM:SS` or `HH:MM:SS`) |
+| `{time}` | Formatted time string |
 | `{ticks}` | Current tick count |
 | `{target}` | Target tick count |
-| `{seconds}` | Current seconds (`currentTicks / 20`) |
+| `{seconds}` | Current seconds |
 | `{mode}` | `"count-up"` or `"countdown"` |
+
+---
+
+## Permissions (LuckPerms)
+
+You can supply a custom permission provider to replace the default OP-level check:
+```java
+api.setPermissionProvider((source, node, fallbackLevel) -> {
+    // return true if source has permission for node
+});
+```
+
+See [[LuckPerms Integration]] for the ready-made integration approach.
 
 ---
 
 ## Entrypoint Registration
 
-Use the entrypoint to receive the `OnTimeAPI` instance as soon as OnTime initializes.
-
 ### Fabric
-
-Implement `OnTimeEntrypoint`:
 ```java
 public class MyModOnTimeIntegration implements OnTimeEntrypoint {
     @Override
     public void onOntimeInitialize(OnTimeAPI api) {
+        api.registerOnFinish(info -> System.out.println(info.name() + " done"));
         api.registerTimerPlaceholder("mykey", timer -> "value");
     }
 }
 ```
 
-Register it in `fabric.mod.json`:
+`fabric.mod.json`:
 ```json
 "entrypoints": {
-    "ontime": [
-        "com.example.mymod.MyModOnTimeIntegration"
-    ]
+    "ontime": ["com.example.mymod.MyModOnTimeIntegration"]
 }
 ```
 
-### NeoForge
-
-Send an IMC message with method `"register"` and a supplier returning your `OnTimeEntrypoint` implementation:
+### NeoForge / Forge (1.20.1)
 ```java
 InterModComms.sendTo("ontime", "register", () -> (OnTimeEntrypoint) api -> {
-    api.registerTimerPlaceholder("mykey", timer -> "value");
-});
-```
-
-### Forge (1.20.1)
-
-Same as NeoForge — use `InterModComms.sendTo` during your mod's initialization:
-```java
-InterModComms.sendTo("ontime", "register", () -> (OnTimeEntrypoint) api -> {
-    api.registerTimerPlaceholder("mykey", timer -> "value");
+    api.registerOnFinish(info -> System.out.println(info.name() + " done"));
 });
 ```
 
@@ -142,19 +202,17 @@ InterModComms.sendTo("ontime", "register", () -> (OnTimeEntrypoint) api -> {
 
 ## Dependency Declaration
 
-### Fabric (`fabric.mod.json`)
+### Fabric
 ```json
-"depends": {
-    "ontime": "*"
-}
+"depends": { "ontime": "*" }
 ```
 
-### NeoForge / Forge (`mods.toml` / `neoforge.mods.toml`)
+### NeoForge / Forge
 ```toml
 [[dependencies.yourmodid]]
 modId = "ontime"
 type = "required"
-versionRange = "[2.0.0,)"
+versionRange = "[2.1.0,)"
 ordering = "BEFORE"
 side = "BOTH"
 ```

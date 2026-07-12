@@ -21,7 +21,8 @@ OnTime never compiles against Jade — the integration is **fully reflective**, 
 |---|---|---|
 | Forge 1.20.1 | 11.x | `OverlayRenderer` without a rect field |
 | Fabric / NeoForge 1.21.1 | 15.x | `OverlayRenderer.rect` (`TooltipRect.rect`, `Rect2i`) |
-| Fabric / NeoForge 1.21.6+ | 19.x | `OverlayRenderer.animation` (`TooltipAnimation.rect`, `Rect2f`) |
+| Fabric / NeoForge 1.21.6–1.21.11 | 19.x–21.x | `OverlayRenderer.animation` (`TooltipAnimation.rect`, `Rect2f`) |
+| Fabric / NeoForge 26.1–26.2 | 26.x | `OverlayRenderer.animation` (unchanged) |
 
 The reflective lookup tries both layouts and uses whichever is present. If neither exists (newer Jade with a renamed field), OnTime falls back to estimating Jade's bounding box from `anchorX`, `anchorY`, `posX`, `posY` and a default size of 100×22 px — coarse but safe.
 

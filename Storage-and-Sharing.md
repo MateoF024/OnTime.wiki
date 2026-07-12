@@ -20,6 +20,8 @@ config/
         └── speedrun.json           # Self-contained timer copies
 ```
 
+> **Since 4.0.0** every JSON file OnTime writes (timers, config, history, preferences) is written to a sibling `.tmp` file and atomically renamed over the target, so a crash mid-save can never corrupt existing data. A leftover `*.tmp` file (crash at exactly the wrong moment) is ignored on load and safe to delete.
+
 ### Timer JSON structure
 
 ```json
@@ -45,7 +47,13 @@ config/
   "triggerType": "",
   "conditionExpressionAction": "finish",
   "scoreConditionAction": "finish",
-  "triggerAction": "finish"
+  "triggerAction": "finish",
+  "commandEvents": [ { "atSeconds": 10, "commands": ["say 10 seconds left!"] } ],
+  "finishCommands": ["say The event is over!"],
+  "titleAbove": "",
+  "titleBelow": "",
+  "titleLeft": "",
+  "titleRight": ""
 }
 ```
 
@@ -53,6 +61,8 @@ config/
 - **Empty strings** are used to denote absence (e.g. `nextTimer: ""` means no sequence target). They are converted back to `null` in memory when loaded.
 - **Action fields** (`conditionExpressionAction`, `scoreConditionAction`, `triggerAction`) accept `"start"` or `"finish"`. Anything else is normalized to `"finish"`.
 - **`wasRunningBeforeShutdown`** is set on server stop. It controls whether OnTime auto-resumes the timer at the next start.
+- **`commandEvents` / `finishCommands`** (4.0.0) hold the scheduled commands (`/timer commands`): timed points with their command lists, and the finish sequence run after the single `command`. Absent or empty in pre-4.0.0 files.
+- **`titleAbove` / `titleBelow` / `titleLeft` / `titleRight`** (4.0.0) store the raw title specs (`/timer title`) exactly as typed — plain text or tellraw-style JSON. Empty string = unset.
 
 ### `_active.json`
 

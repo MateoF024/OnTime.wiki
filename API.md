@@ -35,6 +35,20 @@ boolean ok = api.setTimerCommand(String name, String command);
 
 // Set repeat mode (count = -1 for infinite)
 boolean ok = api.setTimerRepeat(String name, boolean repeat, int count);
+
+// Scheduled commands (4.0.0): fire when the displayed time crosses atSeconds
+// (remaining time for countdown, elapsed for count-up; 0 < atSeconds < duration)
+boolean ok = api.addScheduledCommand(String name, long atSeconds, String command);
+boolean ok = api.addFinishCommand(String name, String command); // finish sequence, runs after the single command
+boolean ok = api.clearScheduledCommands(String name);           // legacy command untouched
+Map<Long, List<String>> scheduled = api.getScheduledCommands(String name);
+List<String> finish = api.getFinishCommands(String name);
+
+// Counter titles (4.0.0): position = "above" | "below" | "left" | "right";
+// rawText is plain text or a tellraw-style JSON component (null/empty clears)
+boolean ok = api.setTimerTitle(String name, String position, String rawText);
+boolean ok = api.clearTimerTitles(String name);
+Map<String, String> titles = api.getTimerTitles(String name);
 ```
 
 ### Querying
@@ -137,9 +151,11 @@ TimerRendererRegistry.register(new MyRenderer());
 TimerRendererRegistry.unregister(); // restore default
 ```
 
-The renderer is invoked from the HUD callback once per frame with the result of OnTime's nanoTime-anchored prediction (`formattedTime` and `percentage` are already smoothed). `x`, `y` and `scale` are the resolved values for the configured position preset.
+The renderer is invoked from the HUD callback once per frame with the result of OnTime's nanoTime-anchored prediction (`formattedTime` and `percentage` are already smoothed). `x`, `y` and `scale` are the resolved values for the configured position preset, already adjusted for the timer titles (4.0.0) when any are set — the titles themselves are still drawn by OnTime around the same rect; a custom renderer replaces only the counter.
 
 > `ITimerRenderer` and `TimerRendererRegistry` are client-side classes. Do not reference them from server or common code.
+
+> **Minecraft 26.1+:** Mojang removed `GuiGraphics`; on 26.x the first parameter of `render` is `net.minecraft.client.gui.GuiGraphicsExtractor` instead (same drawing surface for HUD extraction: `text(...)`, `pose()`, `guiWidth()`/`guiHeight()`). A custom renderer therefore needs to be compiled against the matching game version family. Everything else about the callback is identical.
 
 ---
 
@@ -181,6 +197,8 @@ api.setPermissionProvider((source, node, fallbackLevel) -> {
 ```
 
 `fallbackLevel` is the OP level the default check would have used. See [[LuckPerms Integration]] for a complete example.
+
+> **Since 4.0.0** the provider is only consulted for **player** sources. Non-player command sources (server console, command blocks, datapack functions, RCON) always pass OnTime's permission check and never reach the provider.
 
 ---
 

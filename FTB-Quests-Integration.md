@@ -1,4 +1,4 @@
-# FTB Quests Integration
+    # FTB Quests Integration
 
 OnTime can read quest and reward state from [FTB Quests](https://www.curseforge.com/minecraft/mc-mods/ftb-quests-forge). The integration is **optional** — when FTB Quests is not installed, all FTB-related features become no-ops and never throw.
 

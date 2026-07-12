@@ -58,15 +58,17 @@ Call this inside your `OnTimeEntrypoint` (see [[API#entrypoint-registration]]) s
 | `ontime.command.import` | `/timer import` |
 | `ontime.command.clone` | `/timer clone` |
 | `ontime.command.webpanel` | `/timer webpanel start | stop | info` |
+| `ontime.command.title` | `/timer title` |
 | `ontime.command.help` | `/timer help` |
 
-The `expr` subcommands (`/timer expr create | set | add`) intentionally share their permission nodes with their non-expression equivalents, so granting `ontime.command.set` also lets the player run `/timer expr set ...`.
+The `expr` subcommands (`/timer expr create | set | add`) intentionally share their permission nodes with their non-expression equivalents, so granting `ontime.command.set` also lets the player run `/timer expr set ...`. Likewise, `/timer commands` (scheduled commands) shares `ontime.command.command` with `/timer command`.
 
 ---
 
 ## Notes
 
 - If no permission provider is set, OnTime always falls back to OP level 4 — no configuration needed for vanilla setups.
+- Since 4.0.0, permission checks apply to **players only**: non-player sources — server console, command blocks, datapack functions, RCON — always pass, and the custom provider is **not** consulted for them.
 - Nodes are evaluated independently; a player can have `ontime.command.list` without `ontime.command.create`.
 - The global node `ontime.command` is checked at the root of the `/timer` command. If a player fails this check, **none** of the subcommands are visible in autocomplete and none can be executed.
 - The `setPermissionProvider` API is not LuckPerms-specific — any permission backend can plug in by implementing `IPermissionProvider`.

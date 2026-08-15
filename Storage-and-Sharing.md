@@ -1,134 +1,83 @@
 # Storage and Sharing
 
-OnTime stores every timer in its own JSON file under `config/ontime/`. This page documents the on-disk layout, automatic migration from older versions, and the export / import / clone commands for moving timers between worlds or instances.
-
----
-
-## File layout
+Everything OnTime keeps lives under `config/ontime/`.
 
 ```
-config/
-└── ontime/
-    ├── config.json                 # Mod config (display, sounds, ports, etc.)
-    ├── history.json                # Timer completion log
-    ├── timers/
-    │   ├── _active.json            # Tracks which timer is currently active
-    │   ├── speedrun.json           # One file per timer
-    │   ├── round1.json
-    │   └── ...
-    └── exports/                    # Created on first export
-        └── speedrun.json           # Self-contained timer copies
+config/ontime/
+├── config.json                 the server settings and the defaults
+├── player_preferences.json     who has hidden or muted their counters
+├── history.json                every timer completion
+├── _triggers.json              what each trigger has already seen
+├── timers/
+│   ├── round.json
+│   └── speedrun.json
+└── exports/
+    └── round.json
 ```
 
-> **Since 4.0.0** every JSON file OnTime writes (timers, config, history, preferences) is written to a sibling `.tmp` file and atomically renamed over the target, so a crash mid-save can never corrupt existing data. A leftover `*.tmp` file (crash at exactly the wrong moment) is ignored on load and safe to delete.
+## One file per timer
 
-### Timer JSON structure
+Each timer is its own file, named after it. That means a timer can be copied,
+version-controlled, edited by hand or deleted on its own, and two people editing
+different timers never collide.
 
-```json
-{
-  "name": "speedrun",
-  "currentTicks": 36000,
-  "targetTicks": 36000,
-  "countUp": false,
-  "running": false,
-  "command": "say {name} ended at {time}",
-  "silent": false,
-  "wasRunningBeforeShutdown": false,
-  "repeat": false,
-  "repeatCount": -1,
-  "repeatsDone": 0,
-  "nextTimer": "",
-  "conditionObjective": "",
-  "conditionScore": 0,
-  "conditionTarget": "*",
-  "repeatCooldownTicks": 0,
-  "sequenceCooldownTicks": 0,
-  "conditionExpression": "",
-  "triggerType": "",
-  "conditionExpressionAction": "finish",
-  "scoreConditionAction": "finish",
-  "triggerAction": "finish",
-  "commandEvents": [ { "atSeconds": 10, "commands": ["say 10 seconds left!"] } ],
-  "finishCommands": ["say The event is over!"],
-  "titleAbove": "",
-  "titleBelow": "",
-  "titleLeft": "",
-  "titleRight": ""
-}
-```
+A file holds everything the timer is: its length, direction, position, colours,
+sound, titles, commands, triggers, repeat and sequence.
 
-- **Time fields** are stored in **ticks** (20 ticks = 1 second). `targetTicks` is the timer's full duration; `currentTicks` is its current value.
-- **Empty strings** are used to denote absence (e.g. `nextTimer: ""` means no sequence target). They are converted back to `null` in memory when loaded.
-- **Action fields** (`conditionExpressionAction`, `scoreConditionAction`, `triggerAction`) accept `"start"` or `"finish"`. Anything else is normalized to `"finish"`.
-- **`wasRunningBeforeShutdown`** is set on server stop. It controls whether OnTime auto-resumes the timer at the next start.
-- **`commandEvents` / `finishCommands`** (4.0.0) hold the scheduled commands (`/timer commands`): timed points with their command lists, and the finish sequence run after the single `command`. Absent or empty in pre-4.0.0 files.
-- **`titleAbove` / `titleBelow` / `titleLeft` / `titleRight`** (4.0.0) store the raw title specs (`/timer title`) exactly as typed — plain text or tellraw-style JSON. Empty string = unset.
+**Executions are not in there.** What is running is server state, saved with the
+world, and a timer that was counting when the server stopped resumes where it
+left off.
 
-### `_active.json`
+## Writing
 
-```json
-{ "activeTimer": "speedrun" }
-```
+Every file is written atomically — to a temporary file, then moved into place.
+A crash halfway through a save cannot leave a half-written file behind.
 
-A separate file pointing at the currently active timer by name. The leading underscore makes it sort first and excludes it from the timer-loading sweep (files starting with `_` are skipped). When no timer is active, the file contains `{}`.
+Saving one timer rewrites that timer's file and nothing else.
 
-### Filename sanitization
+Changes are gathered and written once per tick rather than once per change, so
+a command touching twenty players produces one write.
 
-Timer names are sanitized for filenames by replacing `/`, `\`, `:`, `*`, `?`, `"`, `<`, `>`, `|` with `_`. The in-memory name is preserved untouched — sanitization only affects the filename. If two timers happen to sanitize to the same filename, only the last write wins; pick distinct names to avoid this.
-
----
-
-## Automatic migration from `timers.json`
-
-OnTime ≤ 2.x stored every timer as an entry inside one shared `config/ontime/timers.json` file. On first load with 3.0.0+, OnTime detects this layout and migrates automatically:
-
-1. Reads every entry from `timers.json`.
-2. Writes each entry as a separate file under `config/ontime/timers/`.
-3. Renames the legacy file to `config/ontime/timers.json.bak` so it remains as a backup.
-4. Logs `OnTime: migrated N timer(s).`
-
-Migration only runs if `config/ontime/timers/` is empty or missing — a partially populated directory is left alone, so manual edits aren't overwritten.
-
----
-
-## Sharing commands
-
-### `/timer export <name>`
-
-Writes a copy of the timer to `config/ontime/exports/<name>.json`. The file is identical in structure to a regular timer file.
+## Sharing timers
 
 ```
-/timer export speedrun
+/timer export round
+/timer import round
+/timer import round round_backup
 ```
 
-### `/timer import <filename> [newName]`
+`export` writes to `config/ontime/exports/`, and `import` reads from there.
+Giving a second name imports it under that name instead, which is how you keep
+both.
 
-Reads back from `config/ontime/exports/<filename>.json`. The file extension is added automatically. Use `newName` to register the imported timer under a different name; otherwise, the name from the JSON is used.
+An exported file is a normal timer file. Copy it to another server, drop it into
+that server's `exports/`, and import it.
 
-```
-/timer import speedrun
-/timer import speedrun speedrun_v2     # under a new name
-```
+`/timer clone <source> <dest>` does the same thing without touching the disk,
+for a copy on the same server.
 
-Constraints:
-- The destination name must not already exist.
-- The duration must be ≤ `maxTimerSeconds` from `config.json`.
-- When using `newName`, `running` and `wasRunningBeforeShutdown` are reset to `false` regardless of the file content.
+## The history
 
-### `/timer clone <source> <dest>`
+`history.json` records every completion: which timer, when, and how long it ran.
+It is read by the [[Web Panel]] and is plain JSON if you want it elsewhere.
 
-Duplicates an existing timer in place. The destination's `running`, `currentTicks`, `repeatsDone`, and `wasRunningBeforeShutdown` are all reset; everything else (command, repeat config, conditions, triggers) is copied verbatim.
+## The trigger file
 
-```
-/timer clone speedrun speedrun_backup
-```
+`_triggers.json` remembers what each trigger has already reacted to, so a
+one-time trigger stays one-time across a restart.
 
-Returns failure if the destination already exists.
+It cleans itself: entries belonging to timers or rules that no longer exist are
+dropped whenever it is read or written. Deleting a timer takes its entries with
+it.
 
----
+The leading underscore keeps it out of the way of the timers beside it — a
+timer cannot be called `_triggers`.
 
-## Tips
+## Editing by hand
 
-- For version-controlled modpacks, commit `config/ontime/timers/` directly. Each timer is a separate file, so PRs no longer cause merge conflicts on a shared JSON.
-- For sharing a single timer between unrelated servers, run `/timer export <name>` on the source, copy the file from `config/ontime/exports/`, paste it into the destination's `exports/` folder, then run `/timer import <name>`.
-- Editing a timer file by hand while the server is running is supported but not synced back automatically. The change takes effect the next time the timer's command field is reloaded — currently only on `/timer pause` resume. For all other fields, restart the server or delete and recreate.
+You can, and the mod will read it. Two things to know:
+
+- Do it while the server is stopped. A running server holds its own copy and
+  will write over yours.
+- A file that cannot be read is skipped and logged, rather than stopping the
+  mod from loading.

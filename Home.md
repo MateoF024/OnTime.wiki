@@ -1,37 +1,72 @@
 # OnTime Wiki
 
-OnTime is a Minecraft mod that lets server operators create and manage on-screen timers with command execution, dynamic time expressions, event triggers, and a built-in web admin panel. All display, sound, behavior, and timer state is controlled server-side and synced automatically to connected clients.
+OnTime puts timers on your players' screens and lets the server decide
+everything about them: how long they run, who sees them, what starts and ends
+them, and what they do along the way.
+
+Everything here is controlled server-side and pushed to clients automatically.
+Players never configure anything.
 
 ## How it works
 
-- A **timer** has a name, a duration, and a mode (countdown or count-up).
-- Only one timer can be **active** (running) at a time.
-- When a timer finishes, it executes its assigned **command** and then either repeats, advances to the next timer in its sequence, or resets.
-- **Repeat and sequence cooldowns** can hold the next run for a configurable number of ticks, with the on-screen counter cleared during the gap.
-- **Conditions** can short-circuit a timer: a scoreboard threshold or a full boolean expression (`time_remaining < 30 && players_online > 0`). Each condition can be configured to either **start** or **finish** the timer when met.
-- **Triggers** fire timers in response to vanilla events (player death, dimension change, advancement) and FTB Quests events (quest completion, reward claim).
-- A **scoreboard objective** (`ontime_active`) is kept in sync with the active timer, updated once per displayed second.
-- Each timer is stored in its own JSON file at `config/ontime/timers/<name>.json`. The legacy `timers.json` is migrated automatically on first run.
-- Timers can be exported and imported between worlds or instances and cloned in place.
-- A **web admin panel** can be started on demand to view/edit timers and browse the history log from a browser; an optional **WebSocket feed** is also available for headless integrations such as Discord bots or stream overlays.
-- All visual settings (position, colors, scale, sound) are configured on the server and pushed to every client. Operators can show or hide the timer display per player and mute tick sounds per player.
-- Every timer completion is recorded in `config/ontime/history.json`.
+A **timer** is a definition you set up once. It has a name, a length, a
+direction (down to zero or up to its length), somewhere to sit on screen,
+colours, a sound, and a list of commands to run.
+
+An **execution** is that timer actually running. One timer can have many
+executions at the same time:
+
+- **Shared** — one clock, one countdown, and everybody in the audience watches
+  the same numbers.
+- **Each** — one clock per player, each counting independently. Fifty players
+  can be on their own five-minute timer at once.
+
+Every execution has an **audience**: everybody, a list of players, or a
+selector such as `@a[team=red]`. Players outside the audience see nothing.
+
+What starts and ends an execution is up to you. A timer can simply be started
+by command, or it can wait for the world: somebody dying, reaching a dimension,
+earning an advancement, a score passing a number, an FTB quest being completed.
+Those can be combined — any of them, all of them at once, or at least three of
+five players.
+
+Three places do the same work, and none of them can do something the others
+cannot:
+
+- The **in-game panel**, opened with `/timer gui`.
+- The **commands**, `/timer …`.
+- The **web panel**, served by the mod itself and opened in a browser.
+
+## Where to start
+
+New to the mod? Install the jar, run `/timer gui`, and make a timer. Then come
+back to [[Runs and Audiences]] when you want more than one of it at once.
 
 ## Pages
 
-### Reference
-- [[Commands]] — Full reference for every `/timer` subcommand and its parameters.
-- [[API]] — Programmatic access to OnTime for mod developers.
+### Using it
 
-### Features in depth
-- [[Expressions]] — Time-value math expressions and the boolean condition DSL.
-- [[Triggers]] — Wiring timers to vanilla events and FTB Quests.
-- [[Web Panel]] — The built-in HTTP+SSE admin dashboard.
-- [[Storage and Sharing]] — Per-timer JSON layout, migration, export/import/clone.
-- [[Jade Compatibility]] — How the timer overlay coexists with Jade.
+- [[Admin Panel]] — the in-game screen, and everything you can do from it.
+- [[Commands]] — every `/timer` command, its arguments and examples.
+- [[Runs and Audiences]] — several executions at once, shared and each, and who
+  sees them.
+- [[Triggers]] — starting and ending a timer from what happens in the world.
+- [[Timer Commands]] — running commands at the end and along the way.
+- [[Display]] — position, colours, scale, sound and the text around the counter.
+- [[Settings]] — the server defaults and what each one changes.
+- [[Expressions]] — maths for durations, and the boolean language for
+  conditions.
+- [[Storage and Sharing]] — where timers live, and moving them between worlds.
 
-### Integrations
-- [[WebSocket Integration]] — Headless event streaming for external tools and bots.
-- [[Fabric — PlaceholderAPI]] — Placeholder integration for text replacement systems on Fabric.
-- [[LuckPerms Integration]] — Per-node permission control for timer commands.
-- [[FTB Quests Integration]] — Reflection-based detection of quest completion and reward claims.
+### Beyond the game
+
+- [[Web Panel]] — the dashboard in your browser.
+- [[WebSocket Integration]] — the live event feed for bots and overlays.
+- [[API]] — for mod developers.
+
+### Other mods
+
+- [[Jade Compatibility]] — how the counter and Jade stay out of each other's way.
+- [[FTB Quests Integration]] — quests and rewards as triggers.
+- [[Fabric — PlaceholderAPI]] — timer values inside other mods' text.
+- [[LuckPerms Integration]] — permission nodes instead of operator level.

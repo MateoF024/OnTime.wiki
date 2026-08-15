@@ -1,159 +1,81 @@
 # Expressions
 
-OnTime ships **two** related expression engines:
+Two places take an expression rather than a number: setting a timer's length,
+and asking whether a condition holds.
 
-1. A **time-value evaluator** — parses arithmetic expressions to produce a number of seconds, used by the `/timer expr ...` commands when creating/setting/adding time.
-2. A **boolean condition DSL** — parses comparisons and logical operators to produce `true`/`false`, used by `/timer condition <name> if <expr>` to decide when a timer should finish or start.
-
-Both are recursive-descent parsers that run on the server thread. Each is capped at **512 input characters** to prevent runaway expressions.
-
----
-
-## Time-value evaluator
-
-Used by:
+## Durations
 
 ```
-/timer expr create <name> <expression>
-/timer expr set    <name> <expression>
-/timer expr add    <name> <expression>
+/timer expr create round 60 * players_online
+/timer expr set round 300
+/timer expr add round 30
 ```
 
-The expression is evaluated **once** at command execution; the result is the number of seconds to use as the timer's duration / new value / delta. Negative results are clamped to `0`.
+The expression is worked out **when the command runs**, and the result is the
+number of seconds. It is not re-evaluated afterwards — a timer created with
+`60 * players_online` on an empty server is a very short timer.
 
-### Grammar
+Arithmetic is `+ - * / %` with brackets, and the result is rounded to a whole
+number of seconds.
+
+## Conditions
 
 ```
-expression  := term (('+' | '-') term)*
-term        := factor (('*' | '/' | '%') factor)*
-factor      := '(' expression ')'
-             | '-' factor
-             | '+' factor
-             | number
-             | variable
-number      := [0-9]+
-variable    := identifier
-             | identifier '(' arg (',' arg)* ')'
-identifier  := [A-Za-z_][A-Za-z0-9_]*
+/timer trigger event add expression finish players_online > 4
+/timer trigger event add expression start time_remaining < 30 && players_online > 0
 ```
 
-### Operators
+This one **is** re-evaluated, every tick, while the trigger is being watched.
+See [[Triggers]] for when that is.
 
-| Operator | Meaning |
+### What you can write
+
+| | |
 |---|---|
-| `+` `-` | Addition / subtraction (long) |
-| `*` `/` `%` | Multiplication / integer division / modulo |
-| Unary `-` `+` | Negation / no-op |
-| `( ... )` | Grouping |
-
-Division by zero throws an arithmetic error; the command fails with a message.
-
-### Variables / functions
-
-| Symbol | Returns | Notes |
-|---|---|---|
-| `players_online` | Number of online players | 0 if the server hasn't fully started |
-| `score(<objective>, <holder>)` | Score of `<holder>` in `<objective>` | Returns 0 if either is empty/missing |
-| `ftb_quest_completed(<hex_id>)` | `1` if any online player has completed the quest, else `0` | Requires FTB Quests; otherwise 0 |
-| `ftb_reward_claimed(<hex_id>)` | `1` if any online player has claimed the reward, else `0` | Requires FTB Quests; otherwise 0 |
-
-`<objective>` and `<holder>` are scanned as raw text up to the comma / closing paren; whitespace is trimmed. They do not need to be quoted.
-
-### Examples
-
-```
-/timer expr create event 30 * 60                    # 30 minutes
-/timer expr create event players_online * 60        # 1 min per online player
-/timer expr set    event score(time_pool, *) + 60   # whatever's in 'time_pool' plus 1 min
-/timer expr add    event (60 + players_online * 10) # 1 min plus 10s per player
-```
-
-### Errors
-
-If parsing or evaluation fails, the command fails with a message including:
-- The parser position of the offending character (when applicable).
-- The reason (`unknown variable`, `division by zero`, `expected ')' in score()`, etc.).
-
----
-
-## Condition DSL
-
-Used by:
-
-```
-/timer condition <name> if      <expression>   # finish when true
-/timer condition <name> if_start <expression>  # start when true
-```
-
-The expression is evaluated **once per server tick** while the timer is active (`if`) or while it is registered and not running (`if_start`). When it returns `true`, the configured action fires.
-
-### Grammar
-
-```
-expression  := or
-or          := and ('||' and)*
-and         := not ('&&' not)*
-not         := '!' not | primary
-primary     := '(' expression ')' | comparison
-comparison  := value op value
-op          := '>=' | '<=' | '>' | '<' | '==' | '!='
-value       := score(<objective>, <holder>)
-             | time_remaining
-             | time_elapsed
-             | players_online
-             | [-]?[0-9]+
-```
-
-### Operators
-
-| Operator | Type | Meaning |
-|---|---|---|
-| `&&` | logical AND | Short-circuit |
-| `\|\|` | logical OR | Short-circuit |
-| `!` | logical NOT | Unary |
-| `>=` `<=` `>` `<` `==` `!=` | comparison | Operates on `long` values |
-| `( ... )` | grouping | |
+| Comparisons | `<` `<=` `>` `>=` `==` `!=` |
+| Logic | `&&` `\|\|` `!` |
+| Grouping | `( )` |
+| Arithmetic | `+` `-` `*` `/` `%` |
 
 ### Values
 
-| Value | Returns |
+| | |
 |---|---|
-| `score(<objective>, <holder>)` | Score of `<holder>` in `<objective>` (0 if missing) |
-| `time_remaining` | Remaining seconds on the active timer (count-down value) |
-| `time_elapsed` | Elapsed seconds since the timer started |
-| `players_online` | Number of online players |
-| `<integer>` | Literal long, supports a leading `-` |
+| `time_remaining` | seconds left on the execution |
+| `time_elapsed` | seconds gone |
+| `players_online` | how many players are on the server |
+| `score(objective, holder)` | a scoreboard score |
+| `ftb_quest_completed(id)` | whether that FTB quest is done |
+| `ftb_reward_claimed(id)` | whether that FTB reward is claimed |
 
-The DSL does **not** include the `ftb_quest_completed` / `ftb_reward_claimed` functions — for FTB-based conditions, prefer [[Triggers]], which are event-driven instead of polled.
+`time_remaining` and `time_elapsed` read the execution the condition is being
+checked for, so a timer running fifty times gets fifty different answers.
 
 ### Examples
 
 ```
-# Finish when 10 kills have been made AND fewer than 60s remain
-/timer condition raid if score(kills, *) >= 10 && time_remaining < 60
-
-# Don't start the timer until at least 4 players are online
-/timer condition queue if_start players_online >= 4
-
-# Finish when a specific player gets to 100 score
-/timer condition challenge if score(points, Steve) >= 100
-
-# Finish if 30 seconds have passed since start
-/timer condition warmup if time_elapsed >= 30
-
-# Mixed conditions
-/timer condition complex if (score(kills, *) >= 10 || time_elapsed >= 300) && players_online > 0
+time_remaining < 60
+players_online >= 2 && players_online <= 8
+score(kills, Bob) > 10
+time_elapsed > 300 || score(ready, @a) == 1
+!ftb_quest_completed(12345)
+(time_remaining < 30 && players_online > 0) || score(force_end, server) == 1
 ```
 
-### Errors
+## When something is wrong
 
-Parsing failures during `/timer condition ... if <expr>` cause the command to be rejected (the existing condition is left untouched). At evaluation time, any thrown exception is caught and the condition treated as `false` — a misbehaving expression cannot break the tick loop.
+An expression that cannot be read is refused when you type it, with the reason.
+One that reads a value that does not exist — a missing objective, a holder with
+no score — treats it as zero rather than failing.
 
----
+## Simpler alternatives
 
-## Notes
+For a plain "when this score reaches this number", the `scoreboard` trigger kind
+says it more directly and does not need an expression:
 
-- Both engines use `long` arithmetic. Decimals are not supported.
-- Whitespace inside expressions is allowed anywhere except inside identifiers.
-- The two engines are intentionally separate: the time-value evaluator returns a number, the condition DSL returns a boolean. You cannot pass a boolean expression to `/timer expr ...` or a numeric expression alone to `/timer condition ... if`.
-- For runtime context inside conditions (`time_remaining`, `time_elapsed`), the DSL is bound to the timer being checked. Score and `players_online` always reflect the live server state.
+```
+/timer trigger event add scoreboard kills 10 finish
+```
+
+Reach for an expression when you need more than one thing at once, or arithmetic
+between them.

@@ -1,74 +1,54 @@
 # LuckPerms Integration
 
-By default, all `/timer` subcommands require **operator level 4**. When LuckPerms (or any other permission backend) is installed, OnTime can delegate permission checks to it through `setPermissionProvider`, giving you fine-grained per-node control.
+By default `/timer` needs operator level 2. If you would rather hand out
+individual commands, OnTime asks a permission provider first.
 
-## How it works
+## The nodes
 
-OnTime's `PermissionHelper` takes an `IPermissionProvider`:
+One per command:
 
-```java
-@FunctionalInterface
-interface IPermissionProvider {
-    boolean hasPermission(CommandSourceStack source, String node, int fallbackLevel);
-}
+```
+ontime.command.add          ontime.command.audience     ontime.command.clone
+ontime.command.command      ontime.command.condition    ontime.command.create
+ontime.command.export       ontime.command.gui          ontime.command.help
+ontime.command.hide         ontime.command.import       ontime.command.list
+ontime.command.pause        ontime.command.position     ontime.command.remove
+ontime.command.repeat       ontime.command.reset        ontime.command.scale
+ontime.command.sequence     ontime.command.set          ontime.command.silent
+ontime.command.sound        ontime.command.start        ontime.command.status
+ontime.command.stop         ontime.command.title        ontime.command.trigger
+ontime.command.webpanel
 ```
 
-The default implementation falls back to `source.hasPermission(fallbackLevel)`. Replace it via the API during your mod's initialization:
+## Wiring it up
+
+OnTime does not depend on LuckPerms, or on any particular permission mod. It
+asks whatever provider is registered through the [[API]]:
 
 ```java
-api.setPermissionProvider((source, node, fallback) -> {
-    // Resolve the player from the command source
-    if (source.getEntity() instanceof ServerPlayer player) {
-        return YourPermAPI.hasPermission(player.getUUID(), node);
-    }
-    // Console / command blocks always pass
-    return source.hasPermission(fallback);
-});
+OnTimeAPI.getInstance().setPermissionProvider((player, node) ->
+        LuckPermsProvider.get()
+                .getPlayerAdapter(ServerPlayer.class)
+                .getPermissionData(player)
+                .checkPermission(node)
+                .asBoolean());
 ```
 
-Call this inside your `OnTimeEntrypoint` (see [[API#entrypoint-registration]]) so it runs after OnTime is fully initialized.
+Put that in your own mod, or in a small glue mod. Once it is registered, a
+player holding `ontime.command.start` may run `/timer start` whatever their
+operator level.
 
----
+## What the provider is asked about
 
-## Permission nodes
+**Players only.** Command blocks, the server console, datapack functions and
+RCON are never passed to it — they may always use `/timer`.
 
-| Node | Subcommand |
-|---|---|
-| `ontime.command` | Global access (parent gate — required to use `/timer` at all) |
-| `ontime.command.create` | `/timer create` (and `/timer expr create`) |
-| `ontime.command.start` | `/timer start` |
-| `ontime.command.stop` | `/timer stop` |
-| `ontime.command.pause` | `/timer pause` |
-| `ontime.command.reset` | `/timer reset` |
-| `ontime.command.remove` | `/timer remove` |
-| `ontime.command.set` | `/timer set` (and `/timer expr set`) |
-| `ontime.command.add` | `/timer add` (and `/timer expr add`) |
-| `ontime.command.list` | `/timer list` |
-| `ontime.command.hide` | `/timer hide` |
-| `ontime.command.silent` | `/timer silent` |
-| `ontime.command.position` | `/timer position` |
-| `ontime.command.sound` | `/timer sound` |
-| `ontime.command.scale` | `/timer scale` |
-| `ontime.command.command` | `/timer command` |
-| `ontime.command.repeat` | `/timer repeat` |
-| `ontime.command.sequence` | `/timer sequence` |
-| `ontime.command.condition` | `/timer condition` |
-| `ontime.command.trigger` | `/timer trigger` |
-| `ontime.command.export` | `/timer export` |
-| `ontime.command.import` | `/timer import` |
-| `ontime.command.clone` | `/timer clone` |
-| `ontime.command.webpanel` | `/timer webpanel start | stop | info` |
-| `ontime.command.title` | `/timer title` |
-| `ontime.command.help` | `/timer help` |
+That is deliberate: a permission provider answers questions about a person, and
+those four are not people. A command block asking "does this block hold
+`ontime.command.start`?" has no sensible answer, and making one up either
+breaks every map that uses command blocks or hands out a permission nobody
+granted.
 
-The `expr` subcommands (`/timer expr create | set | add`) intentionally share their permission nodes with their non-expression equivalents, so granting `ontime.command.set` also lets the player run `/timer expr set ...`. Likewise, `/timer commands` (scheduled commands) shares `ontime.command.command` with `/timer command`.
+## Without a provider
 
----
-
-## Notes
-
-- If no permission provider is set, OnTime always falls back to OP level 4 — no configuration needed for vanilla setups.
-- Since 4.0.0, permission checks apply to **players only**: non-player sources — server console, command blocks, datapack functions, RCON — always pass, and the custom provider is **not** consulted for them.
-- Nodes are evaluated independently; a player can have `ontime.command.list` without `ontime.command.create`.
-- The global node `ontime.command` is checked at the root of the `/timer` command. If a player fails this check, **none** of the subcommands are visible in autocomplete and none can be executed.
-- The `setPermissionProvider` API is not LuckPerms-specific — any permission backend can plug in by implementing `IPermissionProvider`.
+Operator level 2, as vanilla intends. Nothing to configure.
